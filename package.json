@@ -1,0 +1,30 @@
+{
+  "name": "whop-database",
+  "version": "0.1.0",
+  "description": "A realtime database for apps on whop.site. No setup and no keys.",
+  "license": "MIT",
+  "repository": "github:jjantschulev/whop-database",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist", "README.md", "llms.txt"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./server": { "types": "./dist/server.d.ts", "default": "./dist/server.js" },
+    "./client": { "types": "./dist/client.d.ts", "default": "./dist/client.js" },
+    "./react": { "types": "./dist/react.d.ts", "default": "./dist/react.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.9.0"
+  }
+}
