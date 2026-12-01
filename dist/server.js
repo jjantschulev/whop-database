@@ -1,3 +1,4 @@
+import { createHandler } from "./handler.js";
 import { Database } from "./index.js";
 export * from "./index.js";
 /**
@@ -7,7 +8,16 @@ export * from "./index.js";
  * Anywhere else, pass `token` as a function that returns a Whop identity token for the audience https://database.ausjan.com.
  */
 export function database(options = {}) {
-    return new Database({ token: "whop-identity", ...options });
+    return new ServerDatabase({ token: "whop-identity", ...options });
+}
+export class ServerDatabase extends Database {
+    /**
+     * The request handler for this app's jobs and timers. Mount it as the POST handler of the route `/api/database`:
+     * the database service calls that address. Each key of `handlers` is the name given to `job()` or `timer()`.
+     */
+    handler(handlers) {
+        return createHandler(handlers, this.options.appId ?? process.env.APP_ID, this.options.url ?? "https://database.ausjan.com");
+    }
 }
 const AUDIENCE = "https://database.ausjan.com";
 const REFRESH_BEFORE_EXPIRY_MS = 60_000;

@@ -32,7 +32,7 @@ const one = await games.get(game.id); // null when there is no such document
 await games.delete(game.id);
 ```
 
-A document is `{ id, owner, data, created_at, updated_at }`. Your fields are in `data`.
+A document is `{ id, version, owner, data, created_at, updated_at }`. Your fields are in `data`.
 
 `database()` takes no options on Whop hosting. Hosting adds your app's Whop identity to each request. There is nothing to configure and no secret to set.
 
@@ -110,6 +110,103 @@ await db.configure("answers", { indexes: ["gameId", "player.score"] });
 
 `indexes` is the full list for the collection. `await db.insights()` lists the query shapes your app has run, with `suggested_indexes` for each.
 
+## Counts and sums
+
+```ts
+const answered = await answers.where("questionId", "==", id).count();
+const total = await players.sum("earned"); // also avg, min and max
+const byChoice = await answers.where("questionId", "==", id).groupBy("choice").count();
+// [{ group: "A", value: 12 }, { group: "B", value: 41 }]
+```
+
+They follow the collection's `access` rule, like a query. In React they are live:
+
+```tsx
+import { useCount, useGroupCount } from "whop-database/react";
+
+const { value: answered } = useCount(answers.where("questionId", "==", id));
+const { value: byChoice } = useGroupCount(answers.where("questionId", "==", id), "choice");
+```
+
+## Transactions
+
+Use a transaction on your server when two writes must happen together, or when a write depends on what you just read.
+
+```ts
+import { database, increment } from "whop-database/server";
+
+await db.transaction(async (tx) => {
+  const round = await tx.collection("rounds").get(roundId);
+  if (!round || round.data.winner) return;
+
+  tx.collection("rounds").update(roundId, { winner: userId });
+  tx.collection("players").update(userId, { earned: increment(20) });
+});
+```
+
+- The writes apply together, or not at all.
+- If a document that the function read with `tx.collection(...).get()` changes before the end, nothing is written and the function runs again. Keep everything except database calls out of it.
+- `increment(n)` also works in a plain `update`.
+- For "only once" rules, give the document an id that can exist once. An `insert` with an id that exists fails with the error type `conflict`: `answers.insert(data, { id: questionId + "_" + userId })`.
+
+## Timers and jobs
+
+Your server asks for work to run later. The database calls your app back, and calls again if your code fails.
+
+```ts
+await db.timer("end-question", { in: "20s", data: { questionId } });
+await db.job("pay-player", { userId, amount }, { id: `pay-${gameId}-${userId}` });
+```
+
+Add one route file, `src/routes/api/database.ts`. The path must be `/api/database`.
+
+```ts
+import { createFileRoute } from "@tanstack/react-router";
+import { database } from "whop-database/server";
+
+const db = database();
+
+export const Route = createFileRoute("/api/database")({
+  server: {
+    handlers: {
+      POST: db.handler({
+        "end-question": async ({ questionId }) => {
+          // score the answers and show the result
+        },
+        "pay-player": async ({ userId, amount }, call) => {
+          // send the money, with call.id as the idempotency key
+        },
+      }),
+    },
+  },
+});
+```
+
+| | `db.timer(name, { in, at, data, id })` | `db.job(name, data, { id })` |
+|---|---|---|
+| Runs | At a time: `in: "20s"` (also `"5m"`, `"2h"`, `"1d"`), or `at: new Date(...)` | As soon as possible |
+| A second call with the same `id` | Replaces the waiting timer | Is ignored, so the work is asked for once |
+
+- A handler that throws is called again after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After 5 failed attempts the job has the status `failed`.
+- A handler can be called more than once for the same job. Make it safe to repeat. `call.id` is the same each time, and `call.attempt` counts up.
+- A handler has 25 seconds.
+- `db.handler` checks that each call is signed by the database for your app. There is no secret to set.
+- `await db.jobs.list({ status: "failed" })` lists them, and `db.jobs.cancel(id)` or `db.timers.cancel(id)` stops one that still waits.
+
+## Presence
+
+Presence says who is on a page right now.
+
+```tsx
+import { usePresence } from "whop-database/react";
+
+const { count, members } = usePresence(db.presence("lobby"), { name: user.name });
+```
+
+- With a state object, the user is in the room while the component is mounted, and leaves when the tab closes. Without one, the component only watches.
+- A signed-in user counts once, however many tabs they have open.
+- A state is at most 1 KB. On your server, `await db.presence("lobby").count()` gives the number.
+
 ## Errors
 
 Every failed call throws a `DatabaseError` with `status`, `type` and `message`. When `type` is `limit_reached`, `details` has the `limit`, the `plan` and the `upgrade_url`.
@@ -126,8 +223,9 @@ Limits count for your Whop account each month, across all your apps' databases.
 | Active database time | 10 hours | 150 hours | 500 hours included, then billed |
 | Realtime connections for each database | 3 | 100 | 1,000 |
 
-- A write is one document written, plus one for each index on its collection.
-- A read is one query, one `get`, or 20 messages sent by a browser over a realtime connection.
+- A write is one document written, plus one for each index on its collection. A job, a timer and each call to your handler is one write too.
+- A read is one query, one `get`, one count or sum, or 20 messages sent by a browser over a realtime connection.
+- Enterprise bills usage above its included amounts: $4.50 for a million writes, $1.80 for a million reads, $0.60 for a GB of storage, and $0.018 for an active hour. The card that pays the plan is charged when $25 has built up, and at the end of each month.
 - A document's data is at most 256 KB. A database has at most 200 collections, and a collection at most 10 indexes.
 - Each app has one database. Production, preview builds and local development all use it.
 
