@@ -226,7 +226,7 @@ Limits count for your Whop account each month, across all your apps' databases.
 - A document's data is at most 256 KB. A database has at most 200 collections, and a collection at most 10 indexes.
 - Each app has one database. Production, preview builds and local development all use it.
 
-See your usage and upgrade at https://database.whop.site.
+See your usage and upgrade at https://database.whop.site/dashboard.
 
 ## Local development
 
