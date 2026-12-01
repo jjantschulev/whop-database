@@ -27,7 +27,7 @@ async function verify(url, appId, token, body) {
     return valid && claims.aud === appId && (claims.exp ?? 0) * 1000 > Date.now() && claims.body_sha256 === bodyHash;
 }
 /**
- * Takes the calls for this app's jobs and timers. `appId` is the app's Whop ID, and `url` the database service.
+ * Takes the calls for this app's jobs. `appId` is the app's Whop ID, and `url` the database service.
  * A handler that throws makes the call fail, and the job runs again later. A call can arrive more than once,
  * so a handler must be safe to repeat: `call.id` is the same each time.
  */

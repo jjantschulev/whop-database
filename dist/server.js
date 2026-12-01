@@ -12,8 +12,8 @@ export function database(options = {}) {
 }
 export class ServerDatabase extends Database {
     /**
-     * The request handler for this app's jobs and timers. Mount it as the POST handler of the route `/api/database`:
-     * the database service calls that address. Each key of `handlers` is the name given to `job()` or `timer()`.
+     * The request handler for this app's jobs. Mount it as the POST handler of the route `/api/database`:
+     * the database service calls that address. Each key of `handlers` is the name given to `job()`.
      */
     handler(handlers) {
         return createHandler(handlers, this.options.appId ?? process.env.APP_ID, this.options.url ?? "https://database.ausjan.com");
