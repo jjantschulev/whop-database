@@ -1,4 +1,9 @@
+import { createHandler, type Handlers } from "./handler.js";
 import { Database, type DatabaseOptions } from "./index.js";
+
+export type { Call, Handlers } from "./handler.js";
+
+declare const process: { env: Record<string, string | undefined> };
 
 export * from "./index.js";
 
@@ -8,8 +13,18 @@ export * from "./index.js";
  * On Whop hosting it needs no options: hosting replaces the placeholder token with the app's Whop identity.
  * Anywhere else, pass `token` as a function that returns a Whop identity token for the audience https://database.ausjan.com.
  */
-export function database(options: DatabaseOptions = {}): Database {
-  return new Database({ token: "whop-identity", ...options });
+export function database(options: DatabaseOptions = {}): ServerDatabase {
+  return new ServerDatabase({ token: "whop-identity", ...options });
+}
+
+export class ServerDatabase extends Database {
+  /**
+   * The request handler for this app's jobs and timers. Mount it as the POST handler of the route `/api/database`:
+   * the database service calls that address. Each key of `handlers` is the name given to `job()` or `timer()`.
+   */
+  handler(handlers: Handlers): (input: Request | { request: Request }) => Promise<Response> {
+    return createHandler(handlers, this.options.appId ?? process.env.APP_ID, this.options.url ?? "https://database.ausjan.com");
+  }
 }
 
 const AUDIENCE = "https://database.ausjan.com";
