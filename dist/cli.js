@@ -179,13 +179,13 @@ const commands = {
     },
     databases: {
         usage: "databases [--all]",
-        about: "The databases you can open. --all lists every database (service team only).",
-        run: async ({ flags }) => (await accounts(flags)).flatMap((account) => account.databases.map((database) => ({ app_id: database.app_id, name: account.apps[database.app_id]?.name, host: account.apps[database.app_id]?.host, business: account.title, account_id: account.account_id, plan: account.plan, storage_bytes: database.storage_bytes, created_at: database.created_at, last_used_at: database.last_used_at }))),
+        about: "The databases you can open, with the business and its owner. --all lists every database (service team only).",
+        run: async ({ flags }) => (await accounts(flags)).flatMap((account) => account.databases.map((database) => ({ app_id: database.app_id, name: account.apps[database.app_id]?.name, host: account.apps[database.app_id]?.host, business: account.title, account_id: account.account_id, owner: account.owner, plan: account.plan, storage_bytes: database.storage_bytes, created_at: database.created_at, last_used_at: database.last_used_at }))),
     },
     usage: {
         usage: "usage [--all]",
         about: "Plan, this month's usage, limits, billing and invoices for each business.",
-        run: async ({ flags }) => (await accounts(flags)).map(({ apps: _apps, databases, title, ...account }) => ({ business: title, ...account, databases: databases.length })),
+        run: async ({ flags }) => (await accounts(flags)).map(({ apps: _apps, owner_user_id: _billedOwner, databases, title, ...account }) => ({ business: title, ...account, databases: databases.length })),
     },
     overview: {
         usage: "overview",
