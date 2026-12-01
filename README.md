@@ -250,6 +250,27 @@ const { count, members } = usePresence(db.presence("lobby"), { name: user.name }
 - Anyone who can open your app can read the states in a room. Do not put private data in a state.
 - Outside React, use `db.presence("lobby").subscribe((room) => { ... }, state)`. It returns a function that leaves the room.
 
+## Command line
+
+Read and change a database from the terminal. Every command prints JSON, and no command asks a question, so a script or an agent can use it.
+
+```sh
+npx github:jjantschulev/whop-database login
+npx github:jjantschulev/whop-database databases
+npx github:jjantschulev/whop-database query games --app app_xxx --where state==lobby --order created_at:desc --limit 20
+npx github:jjantschulev/whop-database upsert settings theme '{"mode":"dark"}' --app app_xxx
+```
+
+- **Sign in:** `login` opens Whop sign-in in the browser. You then reach every database that you can open in the dashboard. On a machine with no browser, open https://database.whop.site/api/cli/done on another device and run the command that the page shows.
+- **Without sign-in:** set `WHOP_API_KEY` to your app's API key. The commands then work on that app's database.
+- **Which database:** `--app app_xxx`, or the `WHOP_DATABASE_APP` variable.
+- **Documents:** `query`, `get`, `insert`, `update`, `set`, `upsert`, `delete`, `count`, `sum`, `avg`, `min` and `max`. `upsert` creates the document, or replaces its data when it exists.
+- **Structure:** `collections`, `access`, `index add`, `index remove`, `drop-collection` and `drop-database`. The two drop commands need `--yes`.
+- **The rest:** `databases`, `usage`, `overview`, `insights`, `jobs`, `job`, `cancel-job`, `presence`, `token`, and `api` for any other call to the database's HTTP API.
+- **Input:** a JSON argument also takes `-` to read standard input, and `@file.json`.
+- **Errors:** an error prints `{"error": {"type", "message"}}` on standard error, and the command exits with 1.
+- `--help` lists every command with its arguments.
+
 ## Errors
 
 Every failed call throws a `DatabaseError` with `status`, `type` and `message`.
