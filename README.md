@@ -131,6 +131,7 @@ On your server:
 ```ts
 await db.collections(); // [{ name, access, indexes, documents }]
 await db.dropCollection("answers"); // deletes the collection and all its documents
+await db.dropDatabase(); // deletes every collection, document and job; the next write starts a new, empty database
 await db.overview(); // { plan, usage, blocked, connections } for this month
 ```
 

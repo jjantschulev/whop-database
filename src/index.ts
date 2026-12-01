@@ -96,8 +96,14 @@ export class Database {
     return this.request<{ data: never }>("GET", "/collections").then((result) => result.data);
   }
 
+  /** Deletes a collection and all its documents. */
   dropCollection(name: string): Promise<void> {
     return this.request("DELETE", `/collections/${name}`);
+  }
+
+  /** Deletes the whole database: every collection, document and job. The next write starts a new, empty database. */
+  dropDatabase(): Promise<void> {
+    return this.request("DELETE", "");
   }
 
   /**
