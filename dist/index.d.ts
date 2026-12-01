@@ -13,7 +13,6 @@ export type Document<Data = Record<string, unknown>> = {
 export type Job = {
     id: string;
     name: string;
-    kind: "job" | "timer";
     data: unknown;
     status: "pending" | "succeeded" | "failed" | "canceled";
     attempts: number;
@@ -96,14 +95,11 @@ type OnError = (error: DatabaseError) => void;
 export declare class Database {
     readonly options: DatabaseOptions;
     private realtime;
-    /** The jobs and timers this app has asked for. A timer is canceled the same way as a job. */
+    /** The jobs this app has asked for: the newest 100, and a way to stop one that has not run yet. */
     readonly jobs: {
         list: (filter?: {
             status?: Job["status"];
         }) => Promise<Job[]>;
-        cancel: (id: string) => Promise<void>;
-    };
-    readonly timers: {
         cancel: (id: string) => Promise<void>;
     };
     constructor(options?: DatabaseOptions);
@@ -130,18 +126,13 @@ export declare class Database {
      */
     transaction<Result>(run: (transaction: Transaction) => Promise<Result>): Promise<Result>;
     /**
-     * Asks for a call to this app's `handler`, as soon as possible. It is retried until the handler succeeds.
-     * A job with an `id` that was used before is ignored, so the same work is never asked for twice.
+     * Asks for a call to this app's `handler`: now, or later with `in` or `at`. It is retried until the handler succeeds.
+     * An `id` runs once. Asking again before it has run changes its data and time. Asking again after it has run does nothing.
      */
     job(name: string, data?: unknown, options?: {
         id?: string;
-    }): Promise<Job>;
-    /** Asks for a call to this app's `handler` at a later time. A timer with an `id` that is already waiting replaces it. */
-    timer(name: string, options: {
         in?: Duration;
         at?: Date;
-        data?: unknown;
-        id?: string;
     }): Promise<Job>;
     /** Who is in a room right now. */
     presence<State = unknown>(room: string): Presence<State>;

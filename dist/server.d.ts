@@ -11,8 +11,8 @@ export * from "./index.js";
 export declare function database(options?: DatabaseOptions): ServerDatabase;
 export declare class ServerDatabase extends Database {
     /**
-     * The request handler for this app's jobs and timers. Mount it as the POST handler of the route `/api/database`:
-     * the database service calls that address. Each key of `handlers` is the name given to `job()` or `timer()`.
+     * The request handler for this app's jobs. Mount it as the POST handler of the route `/api/database`:
+     * the database service calls that address. Each key of `handlers` is the name given to `job()`.
      */
     handler(handlers: Handlers): (input: Request | {
         request: Request;

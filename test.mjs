@@ -58,7 +58,7 @@ await until(async () => (await db.presence("lobby").count()) === 0, "presence af
 
 const handled = [];
 const handle = db.handler({
-  "sdk-job": async (data, call) => void handled.push([data, call.id, call.kind]),
+  "sdk-job": async (data, call) => void handled.push([data, call.id, call.attempt]),
 });
 const app = createServer((request, response) => {
   let body = "";
@@ -71,9 +71,9 @@ const app = createServer((request, response) => {
 }).listen(Number(process.env.APP_CALLBACK_PORT));
 
 await db.job("sdk-job", { n: 1 }, { id: "sdk-1" });
-await db.timer("sdk-job", { in: "1s", data: { n: 2 }, id: "sdk-timer" });
-await until(() => handled.length === 2, `the job and the timer: ${JSON.stringify(handled)}`);
-assert.deepEqual(handled, [[{ n: 1 }, "sdk-1", "job"], [{ n: 2 }, "sdk-timer", "timer"]]);
+await db.job("sdk-job", { n: 2 }, { id: "sdk-later", in: "1s" });
+await until(() => handled.length === 2, `both jobs: ${JSON.stringify(handled)}`);
+assert.deepEqual(handled, [[{ n: 1 }, "sdk-1", 1], [{ n: 2 }, "sdk-later", 1]]);
 assert.equal((await db.jobs.list({ status: "succeeded" })).length, 2);
 const forged = await handle(new Request("http://app.test/api/database", { method: "POST", headers: { authorization: "Bearer a.b.c" }, body: "{}" }));
 assert.equal(forged.status, 401);

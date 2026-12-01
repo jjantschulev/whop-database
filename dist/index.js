@@ -27,12 +27,11 @@ function milliseconds(duration) {
 export class Database {
     options;
     realtime;
-    /** The jobs and timers this app has asked for. A timer is canceled the same way as a job. */
+    /** The jobs this app has asked for: the newest 100, and a way to stop one that has not run yet. */
     jobs = {
         list: (filter = {}) => this.request("GET", `/jobs${filter.status ? `?status=${filter.status}` : ""}`).then((result) => result.data),
         cancel: (id) => this.request("DELETE", `/jobs/${id}`),
     };
-    timers = { cancel: this.jobs.cancel };
     constructor(options = {}) {
         this.options = options;
     }
@@ -68,18 +67,13 @@ export class Database {
         }
     }
     /**
-     * Asks for a call to this app's `handler`, as soon as possible. It is retried until the handler succeeds.
-     * A job with an `id` that was used before is ignored, so the same work is never asked for twice.
+     * Asks for a call to this app's `handler`: now, or later with `in` or `at`. It is retried until the handler succeeds.
+     * An `id` runs once. Asking again before it has run changes its data and time. Asking again after it has run does nothing.
      */
     job(name, data, options = {}) {
-        return this.request("POST", "/jobs", { kind: "job", name, data, id: options.id });
-    }
-    /** Asks for a call to this app's `handler` at a later time. A timer with an `id` that is already waiting replaces it. */
-    timer(name, options) {
         return this.request("POST", "/jobs", {
-            kind: "timer",
             name,
-            data: options.data,
+            data,
             id: options.id,
             run_at: options.at?.toISOString(),
             delay_ms: options.in === undefined ? undefined : milliseconds(options.in),
