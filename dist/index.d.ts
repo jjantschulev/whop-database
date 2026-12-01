@@ -120,7 +120,10 @@ export declare class Database {
         indexes: string[];
         documents: number;
     }[]>;
+    /** Deletes a collection and all its documents. */
     dropCollection(name: string): Promise<void>;
+    /** Deletes the whole database: every collection, document and job. The next write starts a new, empty database. */
+    dropDatabase(): Promise<void>;
     /**
      * Runs `run` and applies its writes together: all of them, or none. When a document that `run` read has changed
      * in the meantime, nothing is written and `run` starts again, so it can run more than once.

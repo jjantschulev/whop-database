@@ -45,8 +45,13 @@ export class Database {
     collections() {
         return this.request("GET", "/collections").then((result) => result.data);
     }
+    /** Deletes a collection and all its documents. */
     dropCollection(name) {
         return this.request("DELETE", `/collections/${name}`);
+    }
+    /** Deletes the whole database: every collection, document and job. The next write starts a new, empty database. */
+    dropDatabase() {
+        return this.request("DELETE", "");
     }
     /**
      * Runs `run` and applies its writes together: all of them, or none. When a document that `run` read has changed
