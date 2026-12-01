@@ -70,6 +70,7 @@ const app = createServer((request, response) => {
   });
 }).listen(Number(process.env.APP_CALLBACK_PORT));
 
+assert.equal((await games.insert({ title: "For a player", state: "private" }, { owner: "user_sdk" })).owner, "user_sdk");
 await db.job("sdk-job", { n: 1 }, { id: "sdk-1" });
 await db.job("sdk-job", { n: 2 }, { id: "sdk-later", in: "1s" });
 await until(() => handled.length === 2, `both jobs: ${JSON.stringify(handled)}`);

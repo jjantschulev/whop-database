@@ -34,6 +34,11 @@ await games.delete(game.id);
 
 A document is `{ id, version, owner, data, created_at, updated_at }`. Your fields are in `data`.
 
+- `insert(data, { id })`: the database makes an id when you give none. An id is 1 to 128 letters, digits, hyphens or underscores. An id that exists fails with the error type `conflict`.
+- `update(id, changes)` changes the named fields and keeps the rest. It merges nested objects, and a field set to `null` is removed.
+- `set(id, data)` replaces all the data of a document that exists.
+- `version` starts at 1 and goes up by 1 with each change.
+
 `database()` takes no options on Whop hosting. Hosting adds your app's Whop identity to each request. There is nothing to configure and no secret to set.
 
 ## Let browsers read and write
@@ -53,6 +58,14 @@ await db.configure("answers", { access: "owner" });
 | `owner` | Nothing | Reads, creates, changes and deletes only their own documents |
 
 The database sets a document's `owner` to the signed-in user who created it. A browser cannot set or change it.
+
+Your server can create a document for a user:
+
+```ts
+await db.collection("receipts").insert({ amount: 20 }, { owner: user.sub });
+```
+
+In an `owner` collection that user then reads the document, and can also change or delete it. Keep data that a user must not change in a `server` or `public-read` collection.
 
 ### Give a signed-in user a token
 
@@ -95,10 +108,11 @@ Outside React, use `query.subscribe((documents) => { ... })`. It returns a funct
 
 ## Queries
 
-- `where(field, operator, value)`: the operators are `==`, `!=`, `<`, `<=`, `>`, `>=` and `in`. Use dots for nested fields: `"player.score"`.
+- `where(field, operator, value)`: the operators are `==`, `!=`, `<`, `<=`, `>`, `>=` and `in`. `in` takes an array. Use dots for nested fields: `"player.score"`.
 - `orderBy(field, "asc" | "desc")`: one field. The default order is `created_at`, oldest first.
 - `limit(count)`: 1 to 1,000. The default is 100.
 - `id`, `owner`, `created_at` and `updated_at` work in `where` and `orderBy` like your own fields.
+- A result is at most 16 MB. Use a smaller `limit` for large documents.
 
 ## Indexes
 
@@ -109,6 +123,16 @@ await db.configure("answers", { indexes: ["gameId", "player.score"] });
 ```
 
 `indexes` is the full list for the collection. `await db.insights()` lists the query shapes your app has run, with `suggested_indexes` for each.
+
+## Manage collections
+
+On your server:
+
+```ts
+await db.collections(); // [{ name, access, indexes, documents }]
+await db.dropCollection("answers"); // deletes the collection and all its documents
+await db.overview(); // { plan, usage, blocked, connections } for this month
+```
 
 ## Counts and sums
 
@@ -128,6 +152,8 @@ const { value: answered } = useCount(answers.where("questionId", "==", id));
 const { value: byChoice } = useGroupCount(answers.where("questionId", "==", id), "choice");
 ```
 
+Outside React, use `query.subscribeCount((count) => { ... })` and `query.groupBy("choice").subscribeCount((groups) => { ... })`.
+
 ## Transactions
 
 Use a transaction on your server when two writes must happen together, or when a write depends on what you just read.
@@ -144,10 +170,23 @@ await db.transaction(async (tx) => {
 });
 ```
 
-- The writes apply together, or not at all.
-- If a document that the function read with `tx.collection(...).get()` changes before the end, nothing is written and the function runs again. Keep everything except database calls out of it.
+- A transaction takes `insert`, `update`, `set` and `delete`. The writes apply together, or not at all.
+- If a document that the function read with `tx.collection(...).get()` changes before the end, nothing is written and the function runs again. Keep everything except database calls out of it. After 5 runs the call fails with the error type `conflict`.
 - `increment(n)` also works in a plain `update`.
 - For "only once" rules, give the document an id that can exist once. An `insert` with an id that exists fails with the error type `conflict`: `answers.insert(data, { id: questionId + "_" + userId })`.
+- A transaction has at most 1,000 writes and 16 MB of data.
+
+### More than 1,000 writes
+
+Split the work into batches of up to 1,000 writes, and run each batch as a job. A batch that fails runs again, and the other batches are not affected.
+
+```ts
+for (let start = 0; start < playerIds.length; start += 1000) {
+  await db.job("score-batch", { questionId, start }, { id: `score-${questionId}-${start}` });
+}
+```
+
+The batches do not apply together, and a batch can run more than once. Write each batch so that a second run gives the same result: set a value with `update` or `set`, and do not use `increment`.
 
 ## Jobs
 
@@ -183,12 +222,16 @@ export const Route = createFileRoute("/api/database")({
 ```
 
 - **When:** with no option a job runs at once. `in` takes `"20s"`, `"5m"`, `"2h"` or `"1d"`, and `at` takes a `Date`.
-- **`id`:** an id runs once. A second call with the same id before the job has run changes its data and time. A second call after it has run does nothing.
+- **`id`:** an id succeeds once. A second call with the same id after the job has succeeded does nothing. A second call while it waits changes its data and time.
 - **Failure:** a handler that throws is called again after 5 seconds, 30 seconds, 2 minutes and 10 minutes. After 5 failed attempts the job has the status `failed`.
+- **Run it again:** ask for a job that failed or was canceled with the same id, and it starts afresh.
+- **Where it runs:** the database calls your live app at its whop.site address. A job that a preview build or your own machine asks for also runs in your live app.
+- **How many:** up to 25 jobs run at the same time.
 - **Repeats:** a handler can be called more than once for the same job. Make it safe to repeat. `call.id` is the same each time, and `call.attempt` counts up.
 - **Time limit:** a handler has 25 seconds.
 - **Trust:** `db.handler` checks that each call is signed by the database for your app. There is no secret to set.
-- **Inspect:** `await db.jobs.list({ status: "failed" })` lists jobs, and `db.jobs.cancel(id)` stops one that has not run yet.
+- **Inspect:** `await db.jobs.list({ status: "failed" })` lists jobs, and `db.jobs.cancel(id)` stops one that has not run yet. A status is `pending`, `succeeded`, `failed` or `canceled`.
+- **Names:** a name and an id are 1 to 128 letters, digits, dots, colons, hyphens or underscores. A job's data is at most 256 KB.
 
 ## Presence
 
@@ -203,14 +246,25 @@ const { count, members } = usePresence(db.presence("lobby"), { name: user.name }
 - With a state object, the user is in the room while the component is mounted, and leaves when the tab closes. Without one, the component only watches.
 - A signed-in user counts once, however many tabs they have open.
 - A state is at most 1 KB. On your server, `await db.presence("lobby").count()` gives the number.
+- Anyone who can open your app can read the states in a room. Do not put private data in a state.
+- Outside React, use `db.presence("lobby").subscribe((room) => { ... }, state)`. It returns a function that leaves the room.
 
 ## Errors
 
-Every failed call throws a `DatabaseError` with `status`, `type` and `message`. When `type` is `limit_reached`, `details` has the `limit`, the `plan` and the `upgrade_url`.
+Every failed call throws a `DatabaseError` with `status`, `type` and `message`.
+
+| `type` | `status` | When |
+|---|---|---|
+| `bad_request` | 400 | The call is not valid. The message says what to change. |
+| `unauthorized` | 401 | The token is missing, expired or not valid |
+| `forbidden` | 403 | The collection's `access` rule does not allow this caller |
+| `not_found` | 404 | There is no such document or collection, or this user cannot see it |
+| `conflict` | 409 | An `insert` used an id that exists, or a transaction lost to another write 5 times |
+| `limit_reached` | 429 | The plan's limit is reached. `details` has the `limit`, the `plan` and the `upgrade_url`. |
 
 ## Limits
 
-Limits count for your Whop account each month, across all your apps' databases.
+Limits count for each Whop business each month, across the databases of all its apps. A business has the plan of its owner, so one subscription covers every business you own.
 
 | | Free | Pro | Enterprise |
 |---|---|---|---|
@@ -224,6 +278,7 @@ Limits count for your Whop account each month, across all your apps' databases.
 - A read is one query, one `get`, one count or sum, or 20 messages sent by a browser over a realtime connection.
 - Enterprise bills usage above its included amounts: $4.50 for a million writes, $1.80 for a million reads, $0.60 for a GB of storage, and $0.018 for an active hour. The card that pays the plan is charged when $25 has built up, and at the end of each month.
 - A document's data is at most 256 KB. A database has at most 200 collections, and a collection at most 10 indexes.
+- A transaction has at most 1,000 writes. A request and a query result are at most 16 MB.
 - Each app has one database. Production, preview builds and local development all use it.
 
 See your usage and upgrade at https://database.whop.site/dashboard.

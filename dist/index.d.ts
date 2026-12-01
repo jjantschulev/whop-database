@@ -89,6 +89,7 @@ type Write = {
     type: "insert" | "update" | "set" | "delete";
     collection: string;
     id?: string;
+    owner?: string;
     data?: unknown;
 };
 type OnError = (error: DatabaseError) => void;
@@ -127,7 +128,8 @@ export declare class Database {
     transaction<Result>(run: (transaction: Transaction) => Promise<Result>): Promise<Result>;
     /**
      * Asks for a call to this app's `handler`: now, or later with `in` or `at`. It is retried until the handler succeeds.
-     * An `id` runs once. Asking again before it has run changes its data and time. Asking again after it has run does nothing.
+     * An `id` succeeds once: asking again after it has succeeded does nothing. Asking again while it waits, or after it
+     * failed or was canceled, starts it afresh with the new data and time.
      */
     job(name: string, data?: unknown, options?: {
         id?: string;
@@ -205,9 +207,13 @@ export declare class Grouped {
 }
 export declare class Collection<Data = Record<string, unknown>> extends Query<Data> {
     constructor(database: Database, name: string);
-    /** Adds a document. With an `id` that the collection already has, it fails with a `conflict` error and changes nothing. */
+    /**
+     * Adds a document. With an `id` that the collection already has, it fails with a `conflict` error and changes nothing.
+     * On the app's server, `owner` is the Whop user who owns the document. In a browser the owner is always the signed-in user.
+     */
     insert(data: Data, options?: {
         id?: string;
+        owner?: string;
     }): Promise<Document<Data>>;
     /** The document, or null when there is none with this id. */
     get(id: string): Promise<Document<Data> | null>;
@@ -233,6 +239,7 @@ export declare class Transaction {
         get: (id: string) => Promise<Document<Data> | null>;
         insert: (data: Data, options?: {
             id?: string;
+            owner?: string;
         }) => void;
         update: (id: string, changes: Changes<Data>) => void;
         set: (id: string, data: Data) => void;

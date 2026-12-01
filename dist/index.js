@@ -68,7 +68,8 @@ export class Database {
     }
     /**
      * Asks for a call to this app's `handler`: now, or later with `in` or `at`. It is retried until the handler succeeds.
-     * An `id` runs once. Asking again before it has run changes its data and time. Asking again after it has run does nothing.
+     * An `id` succeeds once: asking again after it has succeeded does nothing. Asking again while it waits, or after it
+     * failed or was canceled, starts it afresh with the new data and time.
      */
     job(name, data, options = {}) {
         return this.request("POST", "/jobs", {
@@ -241,9 +242,12 @@ export class Collection extends Query {
     constructor(database, name) {
         super(database, name);
     }
-    /** Adds a document. With an `id` that the collection already has, it fails with a `conflict` error and changes nothing. */
+    /**
+     * Adds a document. With an `id` that the collection already has, it fails with a `conflict` error and changes nothing.
+     * On the app's server, `owner` is the Whop user who owns the document. In a browser the owner is always the signed-in user.
+     */
     insert(data, options = {}) {
-        return this.database.request("POST", `/collections/${this.name}/documents`, { id: options.id, data });
+        return this.database.request("POST", `/collections/${this.name}/documents`, { id: options.id, owner: options.owner, data });
     }
     /** The document, or null when there is none with this id. */
     async get(id) {
@@ -285,7 +289,7 @@ export class Transaction {
                 this.reads.push({ collection: name, id, version: document?.version ?? null });
                 return document;
             },
-            insert: (data, options = {}) => void this.writes.push({ type: "insert", collection: name, id: options.id, data }),
+            insert: (data, options = {}) => void this.writes.push({ type: "insert", collection: name, id: options.id, owner: options.owner, data }),
             update: (id, changes) => void this.writes.push({ type: "update", collection: name, id, data: changes }),
             set: (id, data) => void this.writes.push({ type: "set", collection: name, id, data }),
             delete: (id) => void this.writes.push({ type: "delete", collection: name, id }),
