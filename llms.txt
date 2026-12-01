@@ -39,7 +39,7 @@ A document is `{ id, version, owner, data, created_at, updated_at }`. Your field
 - `set(id, data)` replaces all the data of a document that exists.
 - `version` starts at 1 and goes up by 1 with each change.
 
-`database()` takes no options on Whop hosting. Hosting adds your app's Whop identity to each request. There is nothing to configure and no secret to set.
+`database()` takes no options on Whop hosting. Hosting adds your app's Whop identity to each request. There is nothing to configure and no secret to set. A dev server is not Whop hosting: read "Test your app" before you run this code.
 
 ## Let browsers read and write
 
@@ -250,6 +250,41 @@ const { count, members } = usePresence(db.presence("lobby"), { name: user.name }
 - Anyone who can open your app can read the states in a room. Do not put private data in a state.
 - Outside React, use `db.presence("lobby").subscribe((room) => { ... }, state)`. It returns a function that leaves the room.
 
+## Test your app
+
+`database()` works where Whop hosting runs your code. A build that compiles is no proof. Make one real write and one real read on Whop hosting before you say that the database works.
+
+| Where your code runs | `database()` |
+|---|---|
+| Your live app | Works |
+| A preview build | Works |
+| A dev server (`whop apps dev`), on your machine or in the live preview of an AI builder | Fails, because a dev server is not Whop hosting |
+
+Test on a preview build:
+
+1. Run `whop apps deploy --preview`. It uploads a build and does not change your live app.
+2. Open the preview build, and use the feature that stores data.
+3. Read what it stored. From outside the app, run `npx github:jjantschulev/whop-database query games --app app_xxx` (see "Command line" for sign-in), or open the database at https://database.whop.site/dashboard.
+
+- A preview build uses the same database as your live app. Before launch this does not matter. After launch, write test data that you can find and delete.
+- Calls from a test count toward the plan, like all other calls.
+- A job that a preview build asks for runs in your live app, so the live app must have the handler.
+
+### On a dev server
+
+A dev server can use the database when a person gives it an API key of the app:
+
+```ts
+import { database, identityToken } from "whop-database/server";
+
+const key = process.env.WHOP_DATABASE_KEY;
+const db = database(key ? { token: identityToken(key) } : {});
+```
+
+- `WHOP_DATABASE_KEY` is an API key of the app itself, with the `identity_token:create` permission. A person creates it on Whop: an agent cannot create one. Set it in the environment of the dev server, and never write it in the code.
+- Do not use `WHOP_API_KEY` for this. `whop apps dev` sets it to a temporary token of the signed-in person, and Whop refuses that token with `403 An identity token requires an API key`.
+- Without the key, test on a preview build.
+
 ## Command line
 
 Read and change a database from the terminal. Every command prints JSON, and no command asks a question, so a script or an agent can use it.
@@ -284,35 +319,70 @@ Every failed call throws a `DatabaseError` with `status`, `type` and `message`.
 | `conflict` | 409 | An `insert` used an id that exists, or a transaction lost to another write 5 times |
 | `limit_reached` | 429 | The plan's limit is reached. `details` has the `limit`, the `plan` and the `upgrade_url`. |
 
-## Limits
+## Plans
 
-Limits count for each Whop business each month, across the databases of all its apps. A business has the plan of its owner, so one subscription covers every business you own.
+A plan belongs to a Whop business. It covers the databases of all the apps of that business, and its limits count for each calendar month (UTC).
 
 | | Free | Pro | Enterprise |
 |---|---|---|---|
+| Price for each month | $0 | $15 | $50, plus usage above the included amounts |
 | Writes | 5,000 | 750,000 | 1.5 million included, then billed |
 | Reads | 50,000 | 2 million | 4 million included, then billed |
 | Storage | 50 MB | 2 GB | 5 GB included, then billed |
 | Active database time | 10 hours | 150 hours | 500 hours included, then billed |
 | Realtime connections for each database | 3 | 100 | 1,000 |
+| Past a limit | Calls are refused | Calls are refused | Nothing stops, and the usage is billed |
 
 - A write is one document written, plus one for each index on its collection. A job and each call to your handler is one write too.
 - A read is one query, one `get`, one count or sum, or 20 messages sent by a browser over a realtime connection.
+- Active database time is the time that a database is in use. Calls that come close together count the time between them, and each call counts up to 10 seconds after it.
+- A realtime connection is one browser tab with a live query or presence.
 - Enterprise bills usage above its included amounts: $4.50 for a million writes, $1.80 for a million reads, $0.60 for a GB of storage, and $0.018 for an active hour. The card that pays the plan is charged when $25 has built up, and at the end of each month.
 - A document's data is at most 256 KB. A database has at most 200 collections, and a collection at most 10 indexes.
 - A transaction has at most 1,000 writes. A request and a query result are at most 16 MB.
-- Each app has one database. Production, preview builds and local development all use it.
+- Each app has one database. The live app, preview builds and dev servers all use it.
 
-See your usage and upgrade at https://database.whop.site/dashboard.
+### Check the usage
 
-## Local development
+- **On your server:** `await db.overview()` returns `{ plan, blocked, usage, connections }`. `plan` and `blocked` are those of the business. `blocked` names the limits that are reached now. `usage` is `{ writes, reads, active_ms, storage_bytes }` of this app's database for this month.
+- **In the terminal:** `npx github:jjantschulev/whop-database usage` prints the `plan`, `usage`, `limits` and `blocked` of each business that you can open. This `usage` is the total of the business, which is what the limits count.
+- **In the browser:** https://database.whop.site/dashboard shows the same totals against each limit.
 
-`database()` works with no options only on Whop hosting. On your own machine, give it your app's API key:
+`active_ms` is in milliseconds: 3,600,000 is one hour. `storage_bytes` is in bytes.
 
-```ts
-import { database, identityToken } from "whop-database/server";
+### Choose a plan
 
-const db = database({ token: identityToken(process.env.WHOP_API_KEY!) });
-```
+Compare the usage with the table.
 
-`WHOP_API_KEY` is your app's API key. The key needs the `identity_token:create` permission. Local development uses the same database as your live app.
+- **Free** is for building and testing. A live app with real visitors usually needs more: only 3 browser tabs can hold a realtime connection to a database at the same time.
+- **Pro** is for a live app. Upgrade before the launch, not after the first refused call.
+- **Enterprise** is for an app that must not stop at a limit, that needs more than 100 realtime connections to one database, or whose usage in a month comes near a Pro limit.
+
+To estimate a month, multiply what one visitor does by the number of visitors. Count one write for each document saved, plus one for each index on its collection, and one read for each query.
+
+### Upgrade
+
+- Pro: https://whop.com/checkout/plan_XycIHx7w3O2sl
+- Enterprise: https://whop.com/checkout/plan_EoMidjdI2NGDl
+
+A tool that can show a Whop checkout can use the plan ids `plan_XycIHx7w3O2sl` and `plan_EoMidjdI2NGDl`.
+
+- **Who buys:** the owner of the Whop business that owns the app. A purchase by another team member does not change the plan. One subscription covers every business that the owner owns.
+- **An agent cannot buy a plan.** Show the link to the person, and say which limit is the reason.
+- **After the purchase:** the owner opens https://database.whop.site/dashboard once, and the plan applies. A database that is created after the purchase starts on the paid plan.
+- **Confirm it:** `plan` in `db.overview()`, in the `usage` command and in the dashboard shows the new plan.
+
+### When a limit is reached
+
+A call past a limit fails with the error type `limit_reached`. `details.limit` names the limit, and `details.plan` the plan. An app that stored data before and now refuses has usually reached a limit, so check `blocked` first.
+
+| `details.limit` | What is refused | Until |
+|---|---|---|
+| `writes` | Writes | The next month, or an upgrade |
+| `reads` | Reads and live queries | The next month, or an upgrade |
+| `active_time` | Reads and writes | The next month, or an upgrade |
+| `storage` | Writes | You delete data, or an upgrade |
+| `connections` | A new realtime connection | Another connection closes, or an upgrade |
+| `payment` | Every call | The unpaid Enterprise invoice is paid |
+
+A delete always works on Free and Pro, so an app can free storage. Tell the person in plain words which limit is reached and on which plan, then show the upgrade link.
