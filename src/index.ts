@@ -58,7 +58,7 @@ type ErrorBody = { type: string; message: string; limit?: string; plan?: string;
 type QueryShape = { where: [string, Operator, unknown][]; order: [string, "asc" | "desc"] | null; limit: number | undefined };
 type AggregateShape = { op: "count" | "sum" | "avg" | "min" | "max"; field?: string; group_by?: string };
 type Changes<Data> = { [Key in keyof Data]?: Data[Key] | null };
-type Write = { type: "insert" | "update" | "set" | "delete"; collection: string; id?: string; data?: unknown };
+type Write = { type: "insert" | "update" | "set" | "delete"; collection: string; id?: string; owner?: string; data?: unknown };
 type OnError = (error: DatabaseError) => void;
 
 const DEFAULT_URL = "https://database.ausjan.com";
@@ -119,7 +119,8 @@ export class Database {
 
   /**
    * Asks for a call to this app's `handler`: now, or later with `in` or `at`. It is retried until the handler succeeds.
-   * An `id` runs once. Asking again before it has run changes its data and time. Asking again after it has run does nothing.
+   * An `id` succeeds once: asking again after it has succeeded does nothing. Asking again while it waits, or after it
+   * failed or was canceled, starts it afresh with the new data and time.
    */
   job(name: string, data?: unknown, options: { id?: string; in?: Duration; at?: Date } = {}): Promise<Job> {
     return this.request("POST", "/jobs", {
@@ -320,9 +321,12 @@ export class Collection<Data = Record<string, unknown>> extends Query<Data> {
     super(database, name);
   }
 
-  /** Adds a document. With an `id` that the collection already has, it fails with a `conflict` error and changes nothing. */
-  insert(data: Data, options: { id?: string } = {}): Promise<Document<Data>> {
-    return this.database.request("POST", `/collections/${this.name}/documents`, { id: options.id, data });
+  /**
+   * Adds a document. With an `id` that the collection already has, it fails with a `conflict` error and changes nothing.
+   * On the app's server, `owner` is the Whop user who owns the document. In a browser the owner is always the signed-in user.
+   */
+  insert(data: Data, options: { id?: string; owner?: string } = {}): Promise<Document<Data>> {
+    return this.database.request("POST", `/collections/${this.name}/documents`, { id: options.id, owner: options.owner, data });
   }
 
   /** The document, or null when there is none with this id. */
@@ -366,7 +370,7 @@ export class Transaction {
         this.reads.push({ collection: name, id, version: document?.version ?? null });
         return document;
       },
-      insert: (data: Data, options: { id?: string } = {}): void => void this.writes.push({ type: "insert", collection: name, id: options.id, data }),
+      insert: (data: Data, options: { id?: string; owner?: string } = {}): void => void this.writes.push({ type: "insert", collection: name, id: options.id, owner: options.owner, data }),
       update: (id: string, changes: Changes<Data>): void => void this.writes.push({ type: "update", collection: name, id, data: changes }),
       set: (id: string, data: Data): void => void this.writes.push({ type: "set", collection: name, id, data }),
       delete: (id: string): void => void this.writes.push({ type: "delete", collection: name, id }),
