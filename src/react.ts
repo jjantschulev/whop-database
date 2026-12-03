@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DatabaseError, Document, Group, Grouped, Presence, Query, Room } from "./index.js";
+import { watchStatus, type StatusOptions } from "./status.js";
 
 export type LiveQuery<Data> = { documents: Document<Data>[]; loading: boolean; error: DatabaseError | null };
 export type LiveValue<Value> = { value: Value; loading: boolean; error: DatabaseError | null };
@@ -43,4 +44,13 @@ export function useGroupCount<Data>(query: Query<Data> | null, field: string): L
 export function usePresence<State>(presence: Presence<State> | null, state?: State): Room<State> & { error: DatabaseError | null } {
   const { value, error } = useLive<Room<State>>(presence ? `${presence.room}:${JSON.stringify(state)}` : null, { count: 0, members: [] }, (set, fail) => presence!.subscribe(set, state, fail));
   return { ...value, error };
+}
+
+/**
+ * Mount it once, in the root layout of the site. It shows the notice of the database's plan when there is one:
+ * to the signed-in owner near a limit, and to everyone when a limit is reached. It renders nothing itself.
+ */
+export function DatabaseStatus({ appId, token, url }: StatusOptions): null {
+  useEffect(() => watchStatus({ appId, token, url }), [appId]);
+  return null;
 }

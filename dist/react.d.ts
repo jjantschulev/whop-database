@@ -1,4 +1,5 @@
 import type { DatabaseError, Document, Group, Presence, Query, Room } from "./index.js";
+import { type StatusOptions } from "./status.js";
 export type LiveQuery<Data> = {
     documents: Document<Data>[];
     loading: boolean;
@@ -22,3 +23,8 @@ export declare function useGroupCount<Data>(query: Query<Data> | null, field: st
 export declare function usePresence<State>(presence: Presence<State> | null, state?: State): Room<State> & {
     error: DatabaseError | null;
 };
+/**
+ * Mount it once, in the root layout of the site. It shows the notice of the database's plan when there is one:
+ * to the signed-in owner near a limit, and to everyone when a limit is reached. It renders nothing itself.
+ */
+export declare function DatabaseStatus({ appId, token, url }: StatusOptions): null;

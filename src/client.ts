@@ -1,6 +1,7 @@
 import { Database, type DatabaseOptions } from "./index.js";
 
 export * from "./index.js";
+export { watchStatus, type StatusOptions } from "./status.js";
 
 /**
  * An app's database, from a browser.
