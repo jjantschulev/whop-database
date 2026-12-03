@@ -16,21 +16,23 @@ npm install github:jjantschulev/whop-database
 
 Run the install command again each time you start work on an app, unless you did it today. It moves the SDK to the newest version, which has fixes and new features.
 
-## Add the status component
+## Wrap your app in the provider
 
-Put this in the root layout of every site, one time, so that it is on every page:
+This step is required for every site. Do it also when the site uses the database only on its server.
+
+Wrap the whole app in `DatabaseProvider`, one time, in the root layout:
 
 ```tsx
-import { DatabaseStatus } from "whop-database/react";
+import { DatabaseProvider } from "whop-database/react";
 
-<DatabaseStatus appId="app_xxxxxxxxxxxxxx" />
+<DatabaseProvider appId="app_xxxxxxxxxxxxxx">
+  <Outlet />
+</DatabaseProvider>
 ```
 
-It keeps the people on the site informed about the database's plan. It shows the signed-in owner a notice when the usage is near a limit, and it shows a notice on the site when a limit is reached. It renders nothing at any other time.
-
 - `appId` is your app's Whop ID, the `APP_ID` variable on your server.
-- On a site with Whop sign-in, also pass `token`, the function from "Give a signed-in user a token". The component then knows when the visitor is the owner.
-- Outside React, call `watchStatus({ appId, token })` from `whop-database/client` one time in the browser.
+- The provider sets up the database for the browser. `useDatabase()` gives the client to every component below it.
+- On a site with Whop sign-in, also pass `token`, the function from "Give a signed-in user a token".
 
 ## Use it on your server
 
@@ -107,14 +109,19 @@ Never take the user ID from the request. Read it from the session, as above. The
 
 ### Query from the browser, live
 
+Give the provider the token, then use the database in any component:
+
 ```tsx
-import { database } from "whop-database/client";
-import { useQuery } from "whop-database/react";
+import { DatabaseProvider, useDatabase, useQuery } from "whop-database/react";
 import { databaseToken } from "./database-token";
 
-const db = database({ appId: "app_xxxxxxxxxxxxxx", token: () => databaseToken() });
+// In the root layout
+<DatabaseProvider appId="app_xxxxxxxxxxxxxx" token={() => databaseToken()}>
+  <Outlet />
+</DatabaseProvider>
 
 function Lobby() {
+  const db = useDatabase();
   const { documents, loading, error } = useQuery(db.collection<Game>("games").where("state", "==", "lobby"));
   if (loading) return null;
   if (error) return <p>{error.message}</p>;
@@ -122,9 +129,9 @@ function Lobby() {
 }
 ```
 
-`useQuery` returns the current result and updates after each change. `appId` is your app's Whop ID, the `APP_ID` variable on your server. Without a token, only `public-read` collections work.
+`useQuery` returns the current result and updates after each change. Without a token, only `public-read` collections work.
 
-Outside React, use `query.subscribe((documents) => { ... })`. It returns a function that stops the subscription.
+Outside React, make the client with `database({ appId, token })` from `whop-database/client`, and use `query.subscribe((documents) => { ... })`. It returns a function that stops the subscription.
 
 ## Queries
 

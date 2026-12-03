@@ -1,4 +1,5 @@
-import type { DatabaseError, Document, Group, Presence, Query, Room } from "./index.js";
+import { type ReactNode } from "react";
+import { Database, type DatabaseError, type Document, type Group, type Presence, type Query, type Room } from "./index.js";
 import { type StatusOptions } from "./status.js";
 export type LiveQuery<Data> = {
     documents: Document<Data>[];
@@ -24,7 +25,13 @@ export declare function usePresence<State>(presence: Presence<State> | null, sta
     error: DatabaseError | null;
 };
 /**
- * Mount it once, in the root layout of the site. It shows the notice of the database's plan when there is one:
- * to the signed-in owner near a limit, and to everyone when a limit is reached. It renders nothing itself.
+ * Required. Wrap the whole app in it one time, in the root layout. It sets up the app's database for the browser:
+ * `useDatabase()` gives the client to every component below it. `token` identifies the signed-in user.
  */
+export declare function DatabaseProvider({ appId, token, url, children }: StatusOptions & {
+    children?: ReactNode;
+}): import("react").FunctionComponentElement<import("react").ProviderProps<Database | null>>;
+/** The app's database, in a component below `DatabaseProvider`. */
+export declare function useDatabase(): Database;
+/** Use `DatabaseProvider`. This stays so that a site built with version 0.2 still builds. */
 export declare function DatabaseStatus({ appId, token, url }: StatusOptions): null;

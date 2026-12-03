@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { createContext, createElement, useContext, useEffect, useRef, useState } from "react";
+import { Database } from "./index.js";
 import { watchStatus } from "./status.js";
 /** Follows something live for as long as the component is mounted and `key` stays the same. */
 function useLive(key, initial, start) {
@@ -32,10 +33,27 @@ export function usePresence(presence, state) {
     const { value, error } = useLive(presence ? `${presence.room}:${JSON.stringify(state)}` : null, { count: 0, members: [] }, (set, fail) => presence.subscribe(set, state, fail));
     return { ...value, error };
 }
+const DatabaseContext = createContext(null);
 /**
- * Mount it once, in the root layout of the site. It shows the notice of the database's plan when there is one:
- * to the signed-in owner near a limit, and to everyone when a limit is reached. It renders nothing itself.
+ * Required. Wrap the whole app in it one time, in the root layout. It sets up the app's database for the browser:
+ * `useDatabase()` gives the client to every component below it. `token` identifies the signed-in user.
  */
+export function DatabaseProvider({ appId, token, url, children }) {
+    const latestToken = useRef(token);
+    latestToken.current = token;
+    const currentToken = () => (typeof latestToken.current === "function" ? latestToken.current() : (latestToken.current ?? null));
+    const [database] = useState(() => new Database({ appId, token: currentToken, url }));
+    useEffect(() => watchStatus({ appId, token: currentToken, url }), [appId]);
+    return createElement(DatabaseContext.Provider, { value: database }, children);
+}
+/** The app's database, in a component below `DatabaseProvider`. */
+export function useDatabase() {
+    const database = useContext(DatabaseContext);
+    if (!database)
+        throw new Error("useDatabase() needs <DatabaseProvider>. Wrap the whole app in it, in the root layout.");
+    return database;
+}
+/** Use `DatabaseProvider`. This stays so that a site built with version 0.2 still builds. */
 export function DatabaseStatus({ appId, token, url }) {
     useEffect(() => watchStatus({ appId, token, url }), [appId]);
     return null;

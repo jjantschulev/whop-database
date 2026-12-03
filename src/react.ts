@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { DatabaseError, Document, Group, Grouped, Presence, Query, Room } from "./index.js";
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Database, type DatabaseError, type Document, type Group, type Grouped, type Presence, type Query, type Room } from "./index.js";
 import { watchStatus, type StatusOptions } from "./status.js";
 
 export type LiveQuery<Data> = { documents: Document<Data>[]; loading: boolean; error: DatabaseError | null };
@@ -46,10 +46,29 @@ export function usePresence<State>(presence: Presence<State> | null, state?: Sta
   return { ...value, error };
 }
 
+const DatabaseContext = createContext<Database | null>(null);
+
 /**
- * Mount it once, in the root layout of the site. It shows the notice of the database's plan when there is one:
- * to the signed-in owner near a limit, and to everyone when a limit is reached. It renders nothing itself.
+ * Required. Wrap the whole app in it one time, in the root layout. It sets up the app's database for the browser:
+ * `useDatabase()` gives the client to every component below it. `token` identifies the signed-in user.
  */
+export function DatabaseProvider({ appId, token, url, children }: StatusOptions & { children?: ReactNode }) {
+  const latestToken = useRef(token);
+  latestToken.current = token;
+  const currentToken = () => (typeof latestToken.current === "function" ? latestToken.current() : (latestToken.current ?? null));
+  const [database] = useState(() => new Database({ appId, token: currentToken, url }));
+  useEffect(() => watchStatus({ appId, token: currentToken, url }), [appId]);
+  return createElement(DatabaseContext.Provider, { value: database }, children);
+}
+
+/** The app's database, in a component below `DatabaseProvider`. */
+export function useDatabase(): Database {
+  const database = useContext(DatabaseContext);
+  if (!database) throw new Error("useDatabase() needs <DatabaseProvider>. Wrap the whole app in it, in the root layout.");
+  return database;
+}
+
+/** Use `DatabaseProvider`. This stays so that a site built with version 0.2 still builds. */
 export function DatabaseStatus({ appId, token, url }: StatusOptions): null {
   useEffect(() => watchStatus({ appId, token, url }), [appId]);
   return null;
