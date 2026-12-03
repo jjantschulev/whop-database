@@ -5,9 +5,9 @@ export type StatusOptions = {
     url?: string;
 };
 /**
- * Keeps the people on a site informed about its database's plan. The owner of the business, signed in, sees a notice
- * when the usage is near a limit. Everyone sees one when a limit is reached. The notice is a frame from
- * database.whop.site, and a person who closes it does not see it again for an hour.
+ * Keeps the people on a site informed about its database's plan. The database service decides who sees a notice and
+ * when: for example the signed-in owner near a limit, and everyone when a limit is reached. The notice is a frame
+ * from database.whop.site. This code only shows, sizes and removes that frame, as the frame asks.
  *
  * Call it once in the browser. It returns a function that removes the notice.
  */
