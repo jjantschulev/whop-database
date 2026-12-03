@@ -360,6 +360,38 @@ Compare the usage with the table.
 
 To estimate a month, multiply what one visitor does by the number of visitors. Count one write for each document saved, plus one for each index on its collection, and one read for each query.
 
+### Check the plan before you offer one
+
+Find the plan that the person has now before you show an upgrade link. Do this each time. A person who has bought a plan must not see the offer again.
+
+A plan is a Whop membership of the owner of the business. Read the memberships of the signed-in person with their own Whop credential:
+
+```sh
+whop memberships list --user_id me \
+  --product_ids '["prod_4i3NCnFFoxLlb","prod_JriEGPHAZRw7p"]' \
+  --statuses '["active","trialing","past_due","canceling"]' --format json
+```
+
+The same call over HTTP:
+
+```
+GET https://api.whop.com/api/v1/memberships?user_id=me&product_ids[]=prod_4i3NCnFFoxLlb&product_ids[]=prod_JriEGPHAZRw7p&statuses[]=active&statuses[]=trialing&statuses[]=past_due&statuses[]=canceling
+Authorization: Bearer <the person's Whop token>
+Api-Version-Date: 2026-11-30
+```
+
+Send the `Api-Version-Date` header. Without it, Whop answers with an empty list also for a person who has a plan. The credential needs the `member:basic:read` permission.
+
+| Result | The person has | What to do |
+|---|---|---|
+| A membership with `product_id` `prod_JriEGPHAZRw7p` | Enterprise | Say that they have Enterprise. Do not show an upgrade link. |
+| A membership with `product_id` `prod_4i3NCnFFoxLlb` | Pro | Say that they have Pro. Do not show the Pro link again. |
+| An empty list | No paid plan of their own | Use "Choose a plan" to decide whether an offer helps them. |
+
+- `cancel_at_period_end: true` means that the person canceled. They keep the plan until `current_period_end`. Tell them that date, and do not offer the plan again unless they ask.
+- This call answers for the signed-in person. If they are not the owner of the business, their own list says nothing about its plan. Read `plan` as "Check the usage" says, or ask the owner.
+- A person who has a plan can see it and its usage at https://database.whop.site/dashboard. Give them that link in place of an offer. If the database still reports the free plan, the owner opens that page once to apply the paid one.
+
 ### Upgrade
 
 - Pro: https://whop.com/checkout/plan_XycIHx7w3O2sl
@@ -368,7 +400,7 @@ To estimate a month, multiply what one visitor does by the number of visitors. C
 A tool that can show a Whop checkout can use the plan ids `plan_XycIHx7w3O2sl` and `plan_EoMidjdI2NGDl`.
 
 - **Who buys:** the owner of the Whop business that owns the app. A purchase by another team member does not change the plan. One subscription covers every business that the owner owns.
-- **An agent cannot buy a plan.** Show the link to the person, and say which limit is the reason.
+- **An agent cannot buy a plan.** Check the plan first, as above. Then show the link to the person, and say which limit is the reason.
 - **After the purchase:** the owner opens https://database.whop.site/dashboard once, and the plan applies. A database that is created after the purchase starts on the paid plan.
 - **Confirm it:** `plan` in `db.overview()`, in the `usage` command and in the dashboard shows the new plan.
 
@@ -385,4 +417,4 @@ A call past a limit fails with the error type `limit_reached`. `details.limit` n
 | `connections` | A new realtime connection | Another connection closes, or an upgrade |
 | `payment` | Every call | The unpaid Enterprise invoice is paid |
 
-A delete always works on Free and Pro, so an app can free storage. Tell the person in plain words which limit is reached and on which plan, then show the upgrade link.
+A delete always works on Free and Pro, so an app can free storage. Tell the person in plain words which limit is reached and on which plan. Then check their plan, and show the link for the plan above the one they have.
