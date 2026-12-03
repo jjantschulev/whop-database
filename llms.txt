@@ -390,7 +390,7 @@ Send the `Api-Version-Date` header. Without it, Whop answers with an empty list 
 
 - `cancel_at_period_end: true` means that the person canceled. They keep the plan until `current_period_end`. Tell them that date, and do not offer the plan again unless they ask.
 - This call answers for the signed-in person. If they are not the owner of the business, their own list says nothing about its plan. Read `plan` as "Check the usage" says, or ask the owner.
-- A person who has a plan can see it and its usage at https://database.whop.site/dashboard. Give them that link in place of an offer. If the database still reports the free plan, the owner opens that page once to apply the paid one.
+- A person who has a plan can see it and its usage at https://database.whop.site/dashboard. Give them that link in place of an offer. If the database still reports the free plan some minutes after the purchase, the owner opens that page, which applies the paid one.
 
 ### Upgrade
 
@@ -401,7 +401,7 @@ A tool that can show a Whop checkout can use the plan ids `plan_XycIHx7w3O2sl` a
 
 - **Who buys:** the owner of the Whop business that owns the app. A purchase by another team member does not change the plan. One subscription covers every business that the owner owns.
 - **An agent cannot buy a plan.** Check the plan first, as above. Then show the link to the person, and say which limit is the reason.
-- **After the purchase:** the owner opens https://database.whop.site/dashboard once, and the plan applies. A database that is created after the purchase starts on the paid plan.
+- **After the purchase:** the plan applies by itself in about a minute. The person does not need to do anything. A database that is created after the purchase starts on the paid plan.
 - **Confirm it:** `plan` in `db.overview()`, in the `usage` command and in the dashboard shows the new plan.
 
 ### When a limit is reached
