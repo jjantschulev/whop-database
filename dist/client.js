@@ -1,5 +1,6 @@
 import { Database } from "./index.js";
 export * from "./index.js";
+export { watchStatus } from "./status.js";
 /**
  * An app's database, from a browser.
  *

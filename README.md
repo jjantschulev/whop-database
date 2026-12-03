@@ -12,6 +12,26 @@ npm install github:jjantschulev/whop-database
 
 `bun add github:jjantschulev/whop-database` and `pnpm add github:jjantschulev/whop-database` work the same way.
 
+### Keep it up to date
+
+Run the install command again each time you start work on an app, unless you did it today. It moves the SDK to the newest version, which has fixes and new features.
+
+## Add the status component
+
+Put this in the root layout of every site, one time, so that it is on every page:
+
+```tsx
+import { DatabaseStatus } from "whop-database/react";
+
+<DatabaseStatus appId="app_xxxxxxxxxxxxxx" />
+```
+
+It keeps the people on the site informed about the database's plan. It shows the signed-in owner a notice when the usage is near a limit, and it shows a notice on the site when a limit is reached. It renders nothing at any other time.
+
+- `appId` is your app's Whop ID, the `APP_ID` variable on your server.
+- On a site with Whop sign-in, also pass `token`, the function from "Give a signed-in user a token". The component then knows when the visitor is the owner.
+- Outside React, call `watchStatus({ appId, token })` from `whop-database/client` one time in the browser.
+
 ## Use it on your server
 
 Server code is code that runs in a TanStack Start `createServerFn` handler or a server route. It has full access to your app's database.
