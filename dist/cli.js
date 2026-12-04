@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { Database, DatabaseError } from "./index.js";
 import { identityToken } from "./server.js";
-const SITE = process.env.WHOP_DATABASE_SITE ?? "https://database.whop.site";
+import { SITE_ORIGINS } from "./site.js";
+const SITE = process.env.WHOP_DATABASE_SITE ?? SITE_ORIGINS[0];
 const ENGINE = process.env.WHOP_DATABASE_URL;
 const SESSION_FILE = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "whop-database", "session.json");
 const LOGIN_WAIT_MS = 5 * 60_000;
@@ -41,8 +42,19 @@ function sessionFromCode(code) {
         fail("bad_code", "This is not a sign-in code. Open the sign-in page again and copy the whole command.");
     return { access_token: session.access_token, refresh_token: session.refresh_token };
 }
+/** A request to the site that follows a redirect to another of the site's addresses itself, because fetch drops the sign-in on that redirect. */
+async function siteFetch(path, init) {
+    const response = await fetch(`${SITE}${path}`, { ...init, redirect: "manual" });
+    const moved = response.headers.get("location");
+    if (response.status < 300 || response.status > 399 || !moved)
+        return response;
+    const target = new URL(moved, SITE);
+    if (!SITE_ORIGINS.includes(target.origin))
+        fail("moved", `The site sent this request to ${target.origin}, which is not one of its addresses.`);
+    return fetch(target, init);
+}
 async function refreshed(session) {
-    const response = await fetch(`${SITE}/api/cli/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refresh_token: session.refresh_token }) });
+    const response = await siteFetch("/api/cli/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refresh_token: session.refresh_token }) });
     if (!response.ok)
         fail("signed_out", "The session has ended. Run: whop-database login");
     const tokens = (await response.json());
@@ -51,7 +63,7 @@ async function refreshed(session) {
 }
 /** A call to the dashboard site as the signed-in user. An expired access token is renewed once. */
 async function site(method, path, body) {
-    const send = (session) => fetch(`${SITE}${path}`, {
+    const send = (session) => siteFetch(path, {
         method,
         headers: { authorization: `Bearer ${session.access_token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
