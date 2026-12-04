@@ -1,9 +1,9 @@
+import { SITE_ORIGINS } from "./site.js";
 const ENGINE = "https://database.ausjan.com";
-const NOTICES = "https://database.whop.site";
 /**
  * Keeps the people on a site informed about its database's plan. The database service decides who sees a notice and
  * when: for example the signed-in owner near a limit, and everyone when a limit is reached. The notice is a frame
- * from database.whop.site. This code only shows, sizes and removes that frame, as the frame asks.
+ * from the dashboard site. This code only shows, sizes and removes that frame, as the frame asks.
  *
  * Call it once in the browser. It returns a function that removes the notice.
  */
@@ -27,7 +27,7 @@ export function watchStatus({ appId, token, url = ENGINE }) {
         shade.style.cssText = `position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:${modal ? "block" : "none"};`;
     };
     function onMessage(event) {
-        if (event.origin !== NOTICES || event.source !== frame.contentWindow || event.data?.source !== "whop-database")
+        if (!SITE_ORIGINS.includes(event.origin) || event.source !== frame.contentWindow || event.data?.source !== "whop-database")
             return;
         if (event.data.type === "layout")
             place(event.data);
@@ -44,8 +44,8 @@ export function watchStatus({ appId, token, url = ENGINE }) {
         if (!response.ok)
             return;
         const { notice } = (await response.json());
-        const page = notice && new URL(notice, NOTICES);
-        if (!page || page.origin !== NOTICES || stopped)
+        const page = notice && new URL(notice, SITE_ORIGINS[0]);
+        if (!page || !SITE_ORIGINS.includes(page.origin) || stopped)
             return;
         frame.src = page.href;
         frame.title = "Database plan";
