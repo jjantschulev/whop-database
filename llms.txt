@@ -340,7 +340,7 @@ Every failed call throws a `DatabaseError` with `status`, `type` and `message`.
 | `type` | `status` | When |
 |---|---|---|
 | `bad_request` | 400 | The call is not valid. The message says what to change. |
-| `unauthorized` | 401 | The token is missing, expired or not valid |
+| `unauthorized` | 401 | The token is missing, expired or not valid, or the call did not come through Whop hosting (see "Test your app") |
 | `forbidden` | 403 | The collection's `access` rule does not allow this caller |
 | `not_found` | 404 | There is no such document or collection, or this user cannot see it |
 | `conflict` | 409 | An `insert` used an id that exists, or a transaction lost to another write 5 times |

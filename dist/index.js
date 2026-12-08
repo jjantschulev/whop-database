@@ -111,7 +111,15 @@ export class Database {
         });
         if (response.status === 204)
             return undefined;
-        const payload = (await response.json());
+        const text = await response.text();
+        let payload;
+        try {
+            payload = JSON.parse(text);
+        }
+        catch {
+            // A body that is not JSON comes from in front of the database, such as a proxy or a crash.
+            throw new DatabaseError(response.status, "error", text.trim().slice(0, 500) || response.statusText || `The database answered ${response.status}.`);
+        }
         if (!response.ok)
             throw new DatabaseError(response.status, payload.error?.type ?? "error", payload.error?.message ?? response.statusText, payload.error);
         return payload;
