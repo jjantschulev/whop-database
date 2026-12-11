@@ -292,7 +292,7 @@ A build that compiles is no proof. Make one real write and one real read before 
 Read what the test stored. From outside the app, run `npx github:jjantschulev/whop-database query games --app app_xxx` (see "Command line"), or open the database at https://database.whop.site/dashboard.
 
 - All three places use the same database. Before launch this does not matter. After launch, write test data that you can find and delete.
-- Calls from a test count toward the plan, like all other calls.
+- Calls from a test count toward the plan of the app's business, whoever runs the test.
 - A job always runs in your live app, also when a dev server or a preview build asks for it. The live app must have the handler.
 
 ### On a dev server
@@ -393,7 +393,16 @@ To estimate a month, multiply what one visitor does by the number of visitors. C
 
 Find the plan that the person has now before you show an upgrade link. Do this each time. A person who has bought a plan must not see the offer again.
 
-A plan is a Whop membership of the owner of the business. Read the memberships of the signed-in person with their own Whop credential:
+A plan is a Whop membership of the owner of the business. First find whether the signed-in person is the owner:
+
+```sh
+whop apps get app_xxx --filter-output creator.id,creator.username --format json
+whop auth status --filter-output identity.id --format json
+```
+
+`creator` is the owner of the app's business. If the two IDs are different, the person is a team member, and a purchase by a team member does not change the plan. Do not offer them a plan. Read `plan` as "Check the usage" says. If a higher plan helps, tell them that the owner (`@username`) buys it, and give them the link to send to the owner.
+
+If the person is the owner, read their memberships with their own Whop credential:
 
 ```sh
 whop memberships list --user_id me \
@@ -418,7 +427,6 @@ Send the `Api-Version-Date` header. Without it, Whop answers with an empty list 
 | An empty list | No paid plan of their own | Use "Choose a plan" to decide whether an offer helps them. |
 
 - `cancel_at_period_end: true` means that the person canceled. They keep the plan until `current_period_end`. Tell them that date, and do not offer the plan again unless they ask.
-- This call answers for the signed-in person. If they are not the owner of the business, their own list says nothing about its plan. Read `plan` as "Check the usage" says, or ask the owner.
 - A person who has a plan can see it and its usage at https://database.whop.site/dashboard. Give them that link in place of an offer. If the database still reports the free plan some minutes after the purchase, the owner opens that page, which applies the paid one.
 
 ### When to offer a plan
