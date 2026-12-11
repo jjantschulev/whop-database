@@ -1,14 +1,16 @@
 import { createHandler } from "./handler.js";
 import { Database } from "./index.js";
+import { APP_ACCESS, AUDIENCE } from "./proof.js";
 export * from "./index.js";
 /**
- * The database of the app this server code belongs to.
+ * The database of the app this server code belongs to. It needs no options.
  *
- * On Whop hosting it needs no options: hosting replaces the placeholder token with the app's Whop identity.
- * Anywhere else, pass `token` as a function that returns a Whop identity token for the audience https://database.ausjan.com.
+ * On Whop hosting, hosting replaces the placeholder token with the app's Whop identity. Where `WHOP_API_KEY` is set,
+ * as on a `whop apps dev` server, that credential asks Whop for the token.
  */
 export function database(options = {}) {
-    return new ServerDatabase({ token: "whop-identity", ...options });
+    const credential = process.env.WHOP_API_KEY;
+    return new ServerDatabase({ token: credential ? identityToken(credential, options.appId ?? process.env.WHOP_APP_ID) : "whop-identity", ...options });
 }
 export class ServerDatabase extends Database {
     /**
@@ -19,25 +21,31 @@ export class ServerDatabase extends Database {
         return createHandler(handlers, this.options.appId ?? process.env.APP_ID, this.options.url ?? "https://database.ausjan.com");
     }
 }
-const AUDIENCE = "https://database.ausjan.com";
 const REFRESH_BEFORE_EXPIRY_MS = 60_000;
+async function identity(credential, appId) {
+    const response = await fetch(`${process.env.WHOP_API_ORIGIN ?? "https://api.whop.com"}/api/v1/access_tokens/identity`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" },
+        body: JSON.stringify({ audience: AUDIENCE, ...(appId ? { resource_id: appId, permissions: APP_ACCESS } : {}) }),
+    });
+    if (!response.ok)
+        throw new Error(`Whop refused an identity token: ${response.status} ${await response.text()}`);
+    return (await response.json());
+}
+const namesAnApp = ({ token }) => "app_id" in JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
 /**
- * For code that does not run on Whop hosting, such as local development: a `token` function that trades your app's
- * API key for a Whop identity token, and reuses it until a minute before it expires.
+ * A `token` function that trades a Whop credential for a Whop identity token, and reuses it until a minute before it expires.
+ *
+ * The token of an app's own API key names the app. The token of a person's sign-in or of a business's API key does not,
+ * so with `appId` it also proves that the credential can deploy that app's builds.
  */
-export function identityToken(apiKey) {
+export function identityToken(credential, appId) {
     let cached;
     return async () => {
         if (cached && cached.expiresAt - REFRESH_BEFORE_EXPIRY_MS > Date.now())
             return cached.token;
-        const response = await fetch("https://api.whop.com/api/v1/access_tokens/identity", {
-            method: "POST",
-            headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-            body: JSON.stringify({ audience: AUDIENCE }),
-        });
-        if (!response.ok)
-            throw new Error(`Whop refused an identity token: ${response.status} ${await response.text()}`);
-        const { token, expires_at } = (await response.json());
+        const plain = await identity(credential);
+        const { token, expires_at } = appId && !namesAnApp(plain) ? await identity(credential, appId) : plain;
         cached = { token, expiresAt: Date.parse(expires_at) };
         return token;
     };
