@@ -61,7 +61,7 @@ A document is `{ id, version, owner, data, created_at, updated_at }`. Your field
 - `set(id, data)` replaces all the data of a document that exists.
 - `version` starts at 1 and goes up by 1 with each change.
 
-`database()` takes no options on Whop hosting. Hosting adds your app's Whop identity to each request. There is nothing to configure and no secret to set. A dev server is not Whop hosting: read "Test your app" before you run this code.
+`database()` takes no options. There is nothing to configure and no secret to set. On Whop hosting, hosting adds your app's Whop identity to each request. On a dev server that `whop apps dev` starts, the SDK gets the identity from the Whop sign-in of the person who runs it.
 
 ## Let browsers read and write
 
@@ -279,38 +279,39 @@ const { count, members } = usePresence(db.presence("lobby"), { name: user.name }
 
 ## Test your app
 
-`database()` works where Whop hosting runs your code. A build that compiles is no proof. Make one real write and one real read on Whop hosting before you say that the database works.
+`database()` works in each place where your code runs, with no setup:
 
-| Where your code runs | `database()` |
+| Where your code runs | How the database knows your app |
 |---|---|
-| Your live app | Works |
-| A preview build | Works |
-| A dev server (`whop apps dev`), on your machine or in the live preview of an AI builder | Fails, because a dev server is not Whop hosting |
+| Your live app | Whop hosting adds the app's identity |
+| A preview build (`whop apps deploy --preview`) | Whop hosting adds the app's identity |
+| A dev server (`whop apps dev`), on your machine or in the live preview of an AI builder | Whop confirms that the signed-in person can deploy the app's builds |
 
-Test on a preview build:
+A build that compiles is no proof. Make one real write and one real read before you say that the database works.
 
-1. Run `whop apps deploy --preview`. It uploads a build and does not change your live app.
-2. Open the preview build, and use the feature that stores data.
-3. Read what it stored. From outside the app, run `npx github:jjantschulev/whop-database query games --app app_xxx` (see "Command line" for sign-in), or open the database at https://database.whop.site/dashboard.
+Read what the test stored. From outside the app, run `npx github:jjantschulev/whop-database query games --app app_xxx` (see "Command line"), or open the database at https://database.whop.site/dashboard.
 
-- A preview build uses the same database as your live app. Before launch this does not matter. After launch, write test data that you can find and delete.
+- All three places use the same database. Before launch this does not matter. After launch, write test data that you can find and delete.
 - Calls from a test count toward the plan, like all other calls.
-- A job that a preview build asks for runs in your live app, so the live app must have the handler.
+- A job always runs in your live app, also when a dev server or a preview build asks for it. The live app must have the handler.
 
 ### On a dev server
 
-A dev server can use the database when a person gives it an API key of the app:
+Start the dev server with `whop apps dev`. It sets `WHOP_API_KEY` to a temporary token of the signed-in person and `WHOP_APP_ID` to the app. The SDK reads both. A dev server that starts another way, such as `vite` or `npm run dev`, does not have them.
 
-```ts
-import { database, identityToken } from "whop-database/server";
+The person needs the permission to manage the app's builds (`developer:manage_builds`) in the app's business. The owner of the business has it. A team member has it when their role does.
 
-const key = process.env.WHOP_DATABASE_KEY;
-const db = database(key ? { token: identityToken(key) } : {});
-```
+| Error on a dev server | Fix |
+|---|---|
+| `Whop refused an identity token: 403` and the text names `identity_token:create` | The person signed in before the Whop CLI asked for this permission. Run `whop login` again, then start `whop apps dev` again. |
+| `Whop refused an identity token: 403` and the text names `developer:manage_builds` | The person cannot deploy this app. The owner of the business must give them a role that can. |
+| `Whop refused an identity token: 403` and the text says that a token created from an API key cannot create one | The Whop CLI is signed in with an API key. Sign in with `whop login` in the browser, then start `whop apps dev` again. |
+| `Whop refused an identity token: 401` | The temporary token expired. Start `whop apps dev` again. |
+| `unauthorized`, with the reason `no_whop_identity` | `whop apps dev` did not start the server, or the SDK is old. Run the install command again. |
 
-- `WHOP_DATABASE_KEY` is an API key of the app itself, with the `identity_token:create` permission. A person creates it on Whop: an agent cannot create one. Set it in the environment of the dev server, and never write it in the code.
-- Do not use `WHOP_API_KEY` for this. `whop apps dev` sets it to a temporary token of the signed-in person, and Whop refuses that token with `403 An identity token requires an API key`.
-- Without the key, test on a preview build.
+### On another host
+
+On a host that is not Whop, set `WHOP_API_KEY` to an API key of the app, with the `identity_token:create` permission. `database()` then uses it. A person creates the key on Whop: an agent cannot create one. Never write the key in the code.
 
 ## Command line
 
@@ -323,8 +324,9 @@ npx github:jjantschulev/whop-database query games --app app_xxx --where state==l
 npx github:jjantschulev/whop-database upsert settings theme '{"mode":"dark"}' --app app_xxx
 ```
 
-- **Sign in:** `login` opens Whop sign-in in the browser. You then reach every database that you can open in the dashboard. On a machine with no browser, open https://database.whop.site/api/cli/done on another device and run the command that the page shows.
-- **Without sign-in:** set `WHOP_API_KEY` to your app's API key. The commands then work on that app's database.
+- **With the Whop CLI:** when `whop login` is done on the machine, the document and structure commands need no other sign-in. You reach the database of each app whose builds you can deploy (`developer:manage_builds`).
+- **Sign in:** `login` opens Whop sign-in in the browser. It comes before the Whop CLI's sign-in. You then reach every database that you can open in the dashboard, and `databases`, `usage` and `token` work. On a machine with no browser, open https://database.whop.site/api/cli/done on another device and run the command that the page shows.
+- **With a key:** set `WHOP_API_KEY`. Your app's own API key works on that app's database. Another Whop API key needs `--app`, and the permission to deploy that app's builds.
 - **Which database:** `--app app_xxx`, or the `WHOP_DATABASE_APP` variable.
 - **Documents:** `query`, `get`, `insert`, `update`, `set`, `upsert`, `delete`, `count`, `sum`, `avg`, `min` and `max`. `upsert` creates the document, or replaces its data when it exists.
 - **Structure:** `collections`, `access`, `index add`, `index remove`, `drop-collection` and `drop-database`. The two drop commands need `--yes`.
@@ -340,7 +342,7 @@ Every failed call throws a `DatabaseError` with `status`, `type` and `message`.
 | `type` | `status` | When |
 |---|---|---|
 | `bad_request` | 400 | The call is not valid. The message says what to change. |
-| `unauthorized` | 401 | The token is missing, expired or not valid, or the call did not come through Whop hosting (see "Test your app") |
+| `unauthorized` | 401 | The token is missing, expired or not valid, or the call carries no Whop identity (see "Test your app") |
 | `forbidden` | 403 | The collection's `access` rule does not allow this caller |
 | `not_found` | 404 | There is no such document or collection, or this user cannot see it |
 | `conflict` | 409 | An `insert` used an id that exists, or a transaction lost to another write 5 times |
