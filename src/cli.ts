@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { Database, DatabaseError, type Access, type Duration, type Operator, type Query } from "./index.js";
+import { APP_ACCESS, AUDIENCE } from "./proof.js";
 import { identityToken } from "./server.js";
 import { SITE_ORIGINS } from "./site.js";
 
@@ -117,12 +118,28 @@ function siteToken(appId: string): () => Promise<string> {
   };
 }
 
-/** The database a command works on. A token or an app API key in the environment comes before the signed-in session. */
+/** The Whop CLI prints an error as JSON with a message. */
+function whopMessage(printed: string): string {
+  const error = jsonOrText(printed.trim());
+  return typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error);
+}
+
+/** A token from the sign-in of the Whop CLI. Whop puts in it the proof that the person can deploy the app's builds, or refuses. */
+function whopLoginToken(appId: string): () => Promise<string> {
+  return async () => {
+    const asked = await promisify(execFile)("whop", ["identity-tokens", "identity", "--audience", AUDIENCE, "--resource_id", appId, "--permissions", JSON.stringify(APP_ACCESS), "--format", "json"]).catch((error: { code?: string; stdout?: string; stderr?: string }) =>
+      error.code === "ENOENT" ? fail("signed_out", "Nobody is signed in. Run: whop-database login") : fail("whop_refused", whopMessage(error.stderr || error.stdout || "The Whop CLI did not give a token.")),
+    );
+    return (JSON.parse(asked.stdout) as { token: string }).token;
+  };
+}
+
+/** The database a command works on. A token or a Whop credential in the environment comes first, then this tool's own sign-in, then the Whop CLI's. */
 function databaseOf(flags: Flags): Database {
   if (process.env.WHOP_DATABASE_TOKEN) return new Database({ url: ENGINE, appId: appOf(flags), token: process.env.WHOP_DATABASE_TOKEN });
-  if (process.env.WHOP_API_KEY) return new Database({ url: ENGINE, token: identityToken(process.env.WHOP_API_KEY) });
+  if (process.env.WHOP_API_KEY) return new Database({ url: ENGINE, appId: appOf(flags), token: identityToken(process.env.WHOP_API_KEY, appOf(flags)) });
   const appId = appOf(flags) ?? fail("no_database", "Name the database: --app app_xxx, or set WHOP_DATABASE_APP. List them with: whop-database databases");
-  return new Database({ url: ENGINE, appId, token: siteToken(appId) });
+  return new Database({ url: ENGINE, appId, token: existsSync(SESSION_FILE) ? siteToken(appId) : whopLoginToken(appId) });
 }
 
 function readJson(source: string | undefined, what: string): unknown {
@@ -399,8 +416,9 @@ Which database:
 
 Who you are, first match wins:
   WHOP_DATABASE_TOKEN   a token from "whop-database token", or one your app's server made
-  WHOP_API_KEY          your app's Whop API key: that app's database only, no sign-in
+  WHOP_API_KEY          a Whop API key. Your app's own key works on that app's database. Any other key needs --app, and the permission to deploy that app's builds
   whop-database login   sign in with Whop: every database you can open in the dashboard
+  whop login            the sign-in of the Whop CLI: the database of each app whose builds you can deploy
 
 Commands:
 ${Object.values(commands)

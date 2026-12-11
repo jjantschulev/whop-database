@@ -1,6 +1,6 @@
 {
   "name": "whop-database",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A realtime database for apps on whop.site. No setup and no keys.",
   "license": "MIT",
   "repository": "github:jjantschulev/whop-database",

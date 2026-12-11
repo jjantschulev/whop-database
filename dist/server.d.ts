@@ -3,10 +3,10 @@ import { Database, type DatabaseOptions } from "./index.js";
 export type { Call, Handlers } from "./handler.js";
 export * from "./index.js";
 /**
- * The database of the app this server code belongs to.
+ * The database of the app this server code belongs to. It needs no options.
  *
- * On Whop hosting it needs no options: hosting replaces the placeholder token with the app's Whop identity.
- * Anywhere else, pass `token` as a function that returns a Whop identity token for the audience https://database.ausjan.com.
+ * On Whop hosting, hosting replaces the placeholder token with the app's Whop identity. Where `WHOP_API_KEY` is set,
+ * as on a `whop apps dev` server, that credential asks Whop for the token.
  */
 export declare function database(options?: DatabaseOptions): ServerDatabase;
 export declare class ServerDatabase extends Database {
@@ -19,7 +19,9 @@ export declare class ServerDatabase extends Database {
     }) => Promise<Response>;
 }
 /**
- * For code that does not run on Whop hosting, such as local development: a `token` function that trades your app's
- * API key for a Whop identity token, and reuses it until a minute before it expires.
+ * A `token` function that trades a Whop credential for a Whop identity token, and reuses it until a minute before it expires.
+ *
+ * The token of an app's own API key names the app. The token of a person's sign-in or of a business's API key does not,
+ * so with `appId` it also proves that the credential can deploy that app's builds.
  */
-export declare function identityToken(apiKey: string): () => Promise<string>;
+export declare function identityToken(credential: string, appId?: string): () => Promise<string>;
